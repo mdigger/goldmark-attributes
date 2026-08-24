@@ -51,13 +51,21 @@ func (a *attrParser) Trigger() []byte {
 // Open implement parser.BlockParser interface.
 func (a *attrParser) Open(parent ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
 	// add attributes if defined
+	savedLine, savedSegment := reader.Position()
 	if attrs, ok := parser.ParseAttributes(reader); ok {
-		node := &block{BaseBlock: ast.BaseBlock{}}
-		for _, attr := range attrs {
-			node.SetAttribute(attr.Name, attr.Value)
-		}
+		// the attribute list must be the only content on the line: a
+		// line like "{.class} trailing text" is regular paragraph
+		// text, and treating it as attributes would silently drop
+		// everything after the closing brace
+		if line, _ := reader.PeekLine(); util.IsBlank(line) {
+			node := &block{BaseBlock: ast.BaseBlock{}}
+			for _, attr := range attrs {
+				node.SetAttribute(attr.Name, attr.Value)
+			}
 
-		return node, parser.NoChildren
+			return node, parser.NoChildren
+		}
+		reader.SetPosition(savedLine, savedSegment)
 	}
 
 	return nil, parser.RequireParagraph
